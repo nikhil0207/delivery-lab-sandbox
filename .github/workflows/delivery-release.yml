@@ -49,10 +49,10 @@ jobs:
           node-version: 22
       - name: Set up
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
+          npm ci
       - name: Check
         run: |
-          npm test
+          npm run check
       - name: Build
         run: if [ -f package.json ]; then npm run build --if-present; fi
       - name: Package
@@ -131,7 +131,7 @@ jobs:
           node-version: 22
       - name: Set up for acceptance checks
         run: |
-          if [ -f package-lock.json ]; then npm ci; elif [ -f package.json ]; then npm install; fi
+          npm ci
       - name: Acceptance checks
         env:
           SITE_URL: ${{ vars.SITE_URL }}
