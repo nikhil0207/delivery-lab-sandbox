@@ -33,17 +33,22 @@ concurrency:
 jobs:
   build:
     if: github.event_name == 'push' || inputs.mode == 'deploy'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     outputs:
       sha: ${{ steps.pack.outputs.sha }}
       digest: ${{ steps.pack.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: hashFiles('package.json') != ''
         with:
           node-version: 22
@@ -70,30 +75,97 @@ jobs:
             "$GITHUB_REPOSITORY" "$sha" "$digest" "$GITHUB_RUN_ID" "$(date -u +%FT%TZ)" > "$RUNNER_TEMP/release.json"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - name: Record provenance
+        env:
+          SHA: ${{ steps.pack.outputs.sha }}
+          DIGEST: ${{ steps.pack.outputs.digest }}
+        run: |
+          set -euo pipefail
+          # R01: an in-toto statement with SLSA provenance for the package.
+          jq -n --arg repo "$GITHUB_REPOSITORY" --arg sha "$SHA" --arg digest "$DIGEST" \
+            --arg workflow "$GITHUB_WORKFLOW_REF" --arg event "$GITHUB_EVENT_NAME" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" \
+            --arg file "$(sha256sum .github/workflows/delivery-release.yml | cut -d' ' -f1)" \
+            --arg runner "${ImageOS:-unknown}-${ImageVersion:-unknown}" \
+            --arg started "$(date -u +%FT%TZ)" '{
+              _type: "https://in-toto.io/Statement/v1",
+              subject: [{ name: "release.tgz", digest: { sha256: $digest } }],
+              predicateType: "https://slsa.dev/provenance/v1",
+              predicate: {
+                buildDefinition: {
+                  buildType: "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                  externalParameters: { workflow: {
+                    ref: ($workflow | split("@")[1]),
+                    repository: ("https://github.com/" + $repo),
+                    path: ".github/workflows/delivery-release.yml" } },
+                  internalParameters: { github: { event_name: $event, runner_image: $runner,
+                    workflow_sha256: $file } },
+                  resolvedDependencies: [{ uri: ("git+https://github.com/" + $repo + "@" + $sha),
+                    digest: { gitCommit: $sha } }]
+                },
+                runDetails: {
+                  builder: { id: ("https://github.com/" + $workflow) },
+                  metadata: { invocationId: $run, startedOn: $started }
+                }
+              }
+            }' > "$RUNNER_TEMP/release.provenance.json"
+      - name: Sign provenance
+        if: github.event.repository.private == false
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release.tgz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-${{ steps.pack.outputs.sha }}-${{ steps.pack.outputs.digest }}
           path: |
             ${{ runner.temp }}/release.tgz
             ${{ runner.temp }}/release.json
+            ${{ runner.temp }}/release.provenance.json
           retention-days: 90
           if-no-files-found: error
 
   staging:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
     environment:
       name: staging
       url: ${{ vars.SITE_URL }}
     steps:
       - name: Download the release
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-${{ needs.build.outputs.sha }}-${{ needs.build.outputs.digest }}
           path: release
       - name: Verify the artifact digest
         run: echo "${{ needs.build.outputs.digest }}  release/release.tgz" | sha256sum --check --strict -
+      - name: Verify provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE: ${{ github.event.repository.private }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # R01: the artifact must come from this repository's release workflow,
+          # built from the commit being promoted.
+          p=release/release.provenance.json
+          test -f "$p" || { echo "::error::The release has no provenance record."; exit 1; }
+          jq -e --arg d "$DIGEST" --arg s "$SHA" \
+            --arg w "https://github.com/$GITHUB_REPOSITORY/.github/workflows/delivery-release.yml@" '
+            .subject[0].digest.sha256 == $d and
+            .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit == $s and
+            (.predicate.runDetails.builder.id | startswith($w))' "$p" > /dev/null \
+            || { echo "::error::The provenance record does not match this release."; exit 1; }
+          if [ "$PRIVATE" != "true" ]; then
+            gh attestation verify release/release.tgz --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/delivery-release.yml"
+          else
+            echo "Private repository: signed attestations need GitHub Enterprise Cloud, so the unsigned provenance record was checked."
+          fi
       - name: Prepare SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -121,11 +193,11 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --max-time 20 --retry 5 --retry-delay 3 \
             "${SITE_URL%/}/release.json" | grep -q '"${{ needs.build.outputs.sha }}"'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.build.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: hashFiles('package.json') != ''
         with:
           node-version: 22
@@ -144,19 +216,46 @@ jobs:
 
   production:
     needs: [build, staging]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
     environment:
       name: production
       url: ${{ vars.SITE_URL }}
     steps:
       - name: Download the release
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-${{ needs.build.outputs.sha }}-${{ needs.build.outputs.digest }}
           path: release
       - name: Verify the artifact digest
         run: echo "${{ needs.build.outputs.digest }}  release/release.tgz" | sha256sum --check --strict -
+      - name: Verify provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVATE: ${{ github.event.repository.private }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+          SHA: ${{ needs.build.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # R01: the artifact must come from this repository's release workflow,
+          # built from the commit being promoted.
+          p=release/release.provenance.json
+          test -f "$p" || { echo "::error::The release has no provenance record."; exit 1; }
+          jq -e --arg d "$DIGEST" --arg s "$SHA" \
+            --arg w "https://github.com/$GITHUB_REPOSITORY/.github/workflows/delivery-release.yml@" '
+            .subject[0].digest.sha256 == $d and
+            .predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit == $s and
+            (.predicate.runDetails.builder.id | startswith($w))' "$p" > /dev/null \
+            || { echo "::error::The provenance record does not match this release."; exit 1; }
+          if [ "$PRIVATE" != "true" ]; then
+            gh attestation verify release/release.tgz --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/delivery-release.yml"
+          else
+            echo "Private repository: signed attestations need GitHub Enterprise Cloud, so the unsigned provenance record was checked."
+          fi
       - name: Prepare SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -195,7 +294,7 @@ jobs:
 
   rollback:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rollback'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment:
       name: production
