@@ -10,9 +10,16 @@
 <body>
   <main class="calculator" aria-labelledby="calc-title">
     <h1 id="calc-title">Calculator</h1>
+    <div class="mode-picker">
+      <label for="mode">Mode</label>
+      <select id="mode" autocomplete="off">
+        <option value="plain" selected>Plain</option>
+        <option value="scientific">Scientific</option>
+      </select>
+    </div>
     <label class="display-label" for="display">Display</label>
     <output id="display" class="display" role="status" aria-live="polite" aria-atomic="true">0</output>
-    <div class="keys">
+    <div class="keys" id="plain-keys">
       <button type="button" class="key key-clear span-2" data-key="C" aria-label="Clear">C</button>
       <button type="button" class="key key-op" data-key="/" aria-label="Divide">&divide;</button>
       <button type="button" class="key key-op" data-key="*" aria-label="Multiply">&times;</button>
@@ -35,6 +42,63 @@
       <button type="button" class="key span-2" data-key="0">0</button>
       <button type="button" class="key" data-key="." aria-label="Decimal point">.</button>
     </div>
+    <section id="scientific-keys" aria-label="Scientific keypad" hidden>
+      <fieldset class="angle-picker">
+        <legend>Angle unit</legend>
+        <label><input type="radio" name="angle" value="deg" autocomplete="off" checked> Deg</label>
+        <label><input type="radio" name="angle" value="rad" autocomplete="off"> Rad</label>
+      </fieldset>
+      <div class="keys scientific-grid">
+        <button type="button" class="key" data-key="sin">sin</button>
+        <button type="button" class="key" data-key="cos">cos</button>
+        <button type="button" class="key" data-key="tan">tan</button>
+        <button type="button" class="key" data-key="asin" aria-label="Inverse sine">sin⁻¹</button>
+        <button type="button" class="key" data-key="acos" aria-label="Inverse cosine">cos⁻¹</button>
+        <button type="button" class="key" data-key="atan" aria-label="Inverse tangent">tan⁻¹</button>
+        <button type="button" class="key" data-key="pi" aria-label="Pi">π</button>
+        <button type="button" class="key" data-key="e" aria-label="Euler’s number">e</button>
+        <button type="button" class="key" data-key="^" aria-label="Power">xʸ</button>
+        <button type="button" class="key" data-key="cube" aria-label="Cube">x³</button>
+        <button type="button" class="key" data-key="square" aria-label="Square">x²</button>
+        <button type="button" class="key" data-key="exp" aria-label="Euler’s number to a power">eˣ</button>
+        <button type="button" class="key" data-key="pow10" aria-label="Ten to a power">10ˣ</button>
+        <button type="button" class="key" data-key="root" aria-label="Nth root">ʸ√x</button>
+        <button type="button" class="key" data-key="cbrt" aria-label="Cube root">∛</button>
+        <button type="button" class="key" data-key="sqrt" aria-label="Square root">√</button>
+        <button type="button" class="key" data-key="ln" aria-label="Natural logarithm">ln</button>
+        <button type="button" class="key" data-key="log" aria-label="Base-ten logarithm">log</button>
+        <button type="button" class="key" data-key="(" aria-label="Open parenthesis">(</button>
+        <button type="button" class="key" data-key=")" aria-label="Close parenthesis">)</button>
+        <button type="button" class="key" data-key="reciprocal" aria-label="Reciprocal">1/x</button>
+        <button type="button" class="key" data-key="%" aria-label="Percent">%</button>
+        <button type="button" class="key" data-key="!" aria-label="Factorial">n!</button>
+        <button type="button" class="key" data-key="7">7</button>
+        <button type="button" class="key" data-key="8">8</button>
+        <button type="button" class="key" data-key="9">9</button>
+        <button type="button" class="key key-op" data-key="+" aria-label="Add">+</button>
+        <button type="button" class="key" data-key="Back" aria-label="Backspace">Back</button>
+        <button type="button" class="key" data-key="4">4</button>
+        <button type="button" class="key" data-key="5">5</button>
+        <button type="button" class="key" data-key="6">6</button>
+        <button type="button" class="key key-op" data-key="-" aria-label="Subtract">−</button>
+        <button type="button" class="key" data-key="Ans" aria-label="Last answer">Ans</button>
+        <button type="button" class="key" data-key="1">1</button>
+        <button type="button" class="key" data-key="2">2</button>
+        <button type="button" class="key" data-key="3">3</button>
+        <button type="button" class="key key-op" data-key="*" aria-label="Multiply">×</button>
+        <button type="button" class="key" data-key="M+" aria-label="Add to memory">M+</button>
+        <button type="button" class="key" data-key="0">0</button>
+        <button type="button" class="key" data-key="." aria-label="Decimal point">.</button>
+        <button type="button" class="key" data-key="EXP" aria-label="Enter exponent">EXP</button>
+        <button type="button" class="key key-op" data-key="/" aria-label="Divide">÷</button>
+        <button type="button" class="key" data-key="M-" aria-label="Subtract from memory">M−</button>
+        <button type="button" class="key" data-key="sign" aria-label="Change sign">±</button>
+        <button type="button" class="key" data-key="RND" aria-label="Random value">RND</button>
+        <button type="button" class="key key-clear" data-key="AC" aria-label="All clear">AC</button>
+        <button type="button" class="key key-eq" data-key="=" aria-label="Equals">=</button>
+        <button type="button" class="key" data-key="MR" aria-label="Recall memory">MR</button>
+      </div>
+    </section>
   </main>
 </body>
 </html>

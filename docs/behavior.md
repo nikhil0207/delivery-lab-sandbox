@@ -1,6 +1,6 @@
 # Calculator Behavior Specification
 
-Single-page calculator: add, subtract, multiply, divide, decimal entry, equals and clear. Chained operations evaluate strictly left to right with no operator precedence. Scientific functions, history, memory, percent, sign toggle and backspace are out of scope.
+Plain is the default mode. It provides arithmetic, decimal entry, equals and clear, with strictly left-to-right evaluation. The existing Plain rules are below; Scientific has its own rules and controls.
 
 ## Module interface (src/calculator.mjs)
 
@@ -15,7 +15,7 @@ Pure functions, no DOM access. State objects are treated as immutable: no functi
 - `formatNumber(n)` returns the display string for a finite number (see Result formatting).
 - `keyFromEvent(event)` returns a calculator key for a keyboard event (`{ key, ctrlKey, metaKey, altKey }`), or `null` if the key is unmapped. Missing modifier fields count as false.
 
-State shape: `{ display: string, accumulator: number|null, operator: string|null, waiting: boolean, error: boolean }`.
+Plain calculation fields (the state also holds `mode` and a Scientific substate): `{ display: string, accumulator: number|null, operator: string|null, waiting: boolean, error: boolean }`.
 
 ### Calculator keys
 
@@ -37,7 +37,7 @@ On-screen buttons show the symbols +, −, ×, ÷, = and C, but call `press` wit
 | `Escape` | `C` |
 | anything else | ignored (`null`) |
 
-The app calls `preventDefault()` for mapped keys, so that `/` does not open browser quick find and Enter does not re-activate a focused button. Modifier combinations (Ctrl, Meta, Alt) are not mapped (`null`).
+The app calls `preventDefault()` for mapped keys, except on the native mode and angle selectors or when Enter or Space activates a focused keypad button. Modifier combinations (Ctrl, Meta, Alt) are not mapped (`null`).
 
 ## Rules
 
@@ -109,3 +109,31 @@ Each row starts from the cleared state. Keys are pressed in order and the final 
 - Long values must not widen the page: the display scrolls or shrinks within its box.
 - Every button is a native `button` element with a visible focus outline.
 - At 320 CSS pixels wide there is no horizontal scrolling; the keypad is a 4-column grid.
+
+## Scientific reference inventory — 2026-12-09 (UTC)
+
+FACT: The task identifies [Calculator.net Scientific Calculator](https://www.calculator.net/scientific-calculator.html) as the reference. UNKNOWN: No separate dated inventory or live reference capture was available in the sandbox. This dated working inventory records implemented expectations for owner comparison, not verified live parity. The last column names cases in `tests/calculator.test.mjs` (prefixed `Scientific:`).
+
+| Control | Expected behavior | Automated case |
+| --- | --- | --- |
+| 0–9, `.`, +, −, ×, ÷, = | Enter numbers and operations; a second decimal is ignored; equals evaluates and saves the answer. | digits, decimal and arithmetic |
+| `(`, `)` | Group a subexpression; unbalanced groups are errors. Adjacent values can imply multiplication. | grouping; implicit multiplication and precedence |
+| Deg, Rad | Set angle units for direct inputs and inverse outputs; initial unit is Deg. | sin and Deg; Rad and pi; sin inverse |
+| sin, cos, tan | Open a function call for the corresponding trig function; tangent at a pole errors. | sin and Deg; cos; tan |
+| sin⁻¹, cos⁻¹, tan⁻¹ | Open a call for the corresponding inverse function. | sin inverse; cos inverse; tan inverse |
+| π, e | Insert the corresponding mathematical constant. | Rad and pi; natural log and e |
+| xʸ, x³, x² | Raise a base to the entered power, or apply a postfix cube or square. | power is right associative; cube; square |
+| eˣ, 10ˣ | Open a call to raise e or 10 to the entered exponent. | e power; ten power |
+| ʸ√x, ∛, √ | Enter radicand then index for nth root; cube and square root open calls. | nth root; cube root; square root |
+| ln, log | Open natural and base-ten log calls, respectively. | natural log and e; common log |
+| 1/x, n!, % | Postfix reciprocal, integer factorial (0–170), and division by 100. | reciprocal; factorial; percent |
+| ± | Toggle the current operand's sign, or the exponent sign during EXP entry. | sign; changing the sign of an implicit factor does not turn it into subtraction |
+| EXP | After a typed mantissa, enter a signed base-ten exponent. | EXP |
+| Back, AC | Delete the last input unit or clear the expression and error; AC retains angle, answer and memory. | Back; AC; errors and limits preserve answer and memory |
+| Ans, RND | Insert the last successful equals result or a random value in [0, 1). | Ans; RND (injected source) |
+| M+, M−, MR | Add or subtract the current evaluated expression without changing Ans; recall inserts memory. | M+, M-, MR |
+| Mode | Select Plain or Scientific; switching clears pending work in both directions. | mode transitions discard input but retain angle, answer and memory |
+
+Scientific precedence, highest first: postfix controls, right-associative powers and nth roots, unary signs, multiplication (including implicit multiplication) and division, then addition and subtraction. Close function calls explicitly with `)`. After equals, operators continue from the unrounded result; a new value starts a new expression. Keyboard arithmetic works in both modes; Scientific also accepts parentheses, `^`, `!`, `%`, and Backspace. Escape clears the active calculator. The mode and angle selectors retain native keyboard behavior.
+
+Scientific limits are 12 mantissa digits, 3 exponent digits, 128 tokens and nesting/recursive parsing depth of at most 32. Malformed, out-of-domain, non-finite or over-limit input displays `Error`; AC (or switching modes) recovers without modifying the last successful answer or memory. The degree/radian selection, answer and memory survive mode switches only within the current page session. Both modes start at `0` after a switch; pending input is neither evaluated nor saved. Reload starts in Plain with Scientific defaults (Deg, answer 0, memory 0). Hidden keypad controls are ignored.

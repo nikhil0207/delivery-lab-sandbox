@@ -7,7 +7,7 @@ const ERROR_DISPLAY = 'Cannot divide by zero';
 const OPERATORS = new Set(['+', '-', '*', '/']);
 const DIGITS = new Set(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 
-export function createState() {
+function createPlain() {
   return {
     display: '0',
     accumulator: null,
@@ -131,9 +131,9 @@ function enterEquals(state) {
 }
 
 /** Return the state resulting from one calculator key press. */
-export function press(state, key) {
-  if (state.error) return key === 'C' ? createState() : state;
-  if (key === 'C') return createState();
+function pressPlain(state, key) {
+  if (state.error) return key === 'C' ? createPlain() : state;
+  if (key === 'C') return createPlain();
   if (DIGITS.has(key)) return enterDigit(state, key);
   if (key === '.') return enterDecimal(state);
   if (OPERATORS.has(key)) return enterOperator(state, key);
@@ -142,7 +142,7 @@ export function press(state, key) {
 }
 
 /** Translate a KeyboardEvent-like object to a calculator key. */
-export function keyFromEvent(event) {
+export function keyFromEvent(event, mode = 'plain') {
   if (!event || event.ctrlKey || event.metaKey || event.altKey) return null;
   const { key } = event;
   if (typeof key !== 'string') return null;
@@ -152,10 +152,249 @@ export function keyFromEvent(event) {
   if (key === '*' || key === 'x' || key === 'X') return '*';
   if (key === '/') return '/';
   if (key === 'Enter' || key === '=') return '=';
-  if (key === 'Escape') return 'C';
+  if (key === 'Escape') return mode === 'scientific' ? 'AC' : 'C';
+  if (mode === 'scientific') {
+    if (key === 'Backspace') return 'Back';
+    if (['(', ')', '^', '!', '%'].includes(key)) return key;
+  }
   return null;
 }
 
 export function getDisplay(state) {
   return state.display;
+}
+
+const MAX_TOKENS = 128;
+const MAX_DEPTH = 32;
+const NUMBER = /^\d+(?:\.\d*)?(?:E[+-]?\d+)?$/;
+const FUNCTIONS = new Map([
+  ['sin', Math.sin], ['cos', Math.cos], ['tan', Math.tan],
+  ['asin', Math.asin], ['acos', Math.acos], ['atan', Math.atan],
+  ['exp', Math.exp], ['pow10', (x) => 10 ** x], ['sqrt', Math.sqrt],
+  ['cbrt', Math.cbrt], ['ln', Math.log], ['log', Math.log10],
+]);
+const LABELS = new Map([
+  ['pi', 'π'], ['square', '²'], ['cube', '³'], ['reciprocal', '⁻¹'],
+  ['root', ' ⁿ√ '], ['*', '×'], ['/', '÷'], ['-', '−'],
+  ['exp', 'e^'], ['pow10', '10^'],
+]);
+const INFIX = new Map([['+', 1], ['-', 1], ['*', 2], ['/', 2], ['^', 4], ['root', 4]]);
+const POSTFIX = new Set(['square', 'cube', 'reciprocal', '!', '%']);
+
+function finite(value) {
+  if (!Number.isFinite(value)) throw new RangeError('Invalid or non-finite result');
+  return value;
+}
+
+function factorial(value) {
+  if (!Number.isInteger(value) || value < 0 || value > 170) throw new RangeError('Invalid factorial');
+  let result = 1;
+  for (let i = 2; i <= value; i++) result *= i;
+  return result;
+}
+
+function binary(left, op, right) {
+  switch (op) {
+    case '+': return left + right;
+    case '-': return left - right;
+    case '*': return left * right;
+    case '/': return left / right;
+    case '^': return left ** right;
+    case 'root':
+      if (right === 0) return NaN;
+      return left < 0 && Number.isInteger(right) && Math.abs(right % 2) === 1
+        ? -((-left) ** (1 / right)) : left ** (1 / right);
+  }
+}
+
+function calculate(tokens, angle) {
+  let cursor = 0;
+  const peek = () => tokens[cursor];
+  const close = () => {
+    if (tokens[cursor++] !== ')') throw new SyntaxError('Expected closing parenthesis');
+  };
+  const startsValue = (token) => typeof token === 'number' || token === '(' ||
+    token === 'pi' || token === 'e' || FUNCTIONS.has(token);
+
+  function expression(min, depth) {
+    if (depth > MAX_DEPTH) throw new RangeError('Expression nesting limit');
+    const token = tokens[cursor++];
+    let value;
+    if (typeof token === 'number' || NUMBER.test(token)) value = Number(token);
+    else if (token === 'pi' || token === 'e') value = token === 'pi' ? Math.PI : Math.E;
+    else if (token === '+' || token === '-') value = (token === '-' ? -1 : 1) * expression(3, depth + 1);
+    else if (token === '(' || FUNCTIONS.has(token)) {
+      if (token !== '(' && tokens[cursor++] !== '(') throw new SyntaxError('Expected opening parenthesis');
+      value = expression(1, depth + 1);
+      close();
+      if (token !== '(') {
+        if (['sin', 'cos', 'tan'].includes(token)) {
+          if (angle === 'deg') value = (value % 360) * (Math.PI / 180);
+          if (token === 'tan' && Math.abs(Math.cos(value)) <= Number.EPSILON) {
+            throw new RangeError('Undefined tangent');
+          }
+        }
+        value = FUNCTIONS.get(token)(value);
+        if (angle === 'deg' && ['asin', 'acos', 'atan'].includes(token)) value *= 180 / Math.PI;
+      }
+    } else throw new SyntaxError('Expected an operand');
+    finite(value);
+
+    while (cursor < tokens.length) {
+      const next = peek();
+      if (POSTFIX.has(next)) {
+        cursor++;
+        if (next === '!') value = factorial(value);
+        if (next === '%') value /= 100;
+        if (next === 'square') value **= 2;
+        if (next === 'cube') value **= 3;
+        if (next === 'reciprocal') value = 1 / value;
+      } else {
+        const implicit = startsValue(next);
+        const op = implicit ? '*' : next;
+        const precedence = INFIX.get(op);
+        if (!precedence || precedence < min) break;
+        if (!implicit) cursor++;
+        value = binary(value, op, expression(precedence === 4 ? 4 : precedence + 1, depth + 1));
+      }
+      finite(value);
+    }
+    return value;
+  }
+
+  const result = expression(1, 0);
+  if (cursor !== tokens.length) throw new SyntaxError('Unexpected token');
+  return result;
+}
+
+function resetScientific(saved) {
+  return { ...saved, tokens: [], display: '0', error: false, result: false };
+}
+
+export function createState() {
+  return { ...createPlain(), mode: 'plain', scientific: resetScientific({ angle: 'deg', answer: 0, memory: 0 }) };
+}
+
+function scientificDisplay(tokens) {
+  return tokens.length ? tokens.map((token) => typeof token === 'number'
+    ? (Number.isFinite(Number(token.toPrecision(12))) ? formatNumber(token) : token.toString())
+    : LABELS.get(token) ?? token).join('') : '0';
+}
+
+const SCI_KEYS = new Set([
+  ...DIGITS, ...INFIX.keys(), ...POSTFIX, ...FUNCTIONS.keys(),
+  '.', '(', ')', 'pi', 'e', 'Ans', 'RND', 'M+', 'M-', 'MR', 'AC', 'Back', 'sign', 'EXP', '=', 'deg', 'rad',
+]);
+const PARTIAL = /^\d+(?:\.\d*)?(?:E[+-]?\d*)?$/;
+
+function editScientific(tokens, key, saved, random) {
+  const last = tokens.at(-1);
+  const entry = typeof last === 'string' && PARTIAL.test(last);
+  if (DIGITS.has(key)) {
+    if (!entry) tokens.push(key);
+    else {
+      const [mantissa, exponent] = last.split('E');
+      if (exponent === undefined && mantissa === '0') tokens[tokens.length - 1] = key;
+      else {
+        if (mantissa.replace('.', '').length >= 12 && exponent === undefined ||
+            exponent !== undefined && exponent.replace(/^[+-]/, '').length >= 3) {
+          throw new RangeError('Number entry limit');
+        }
+        tokens[tokens.length - 1] += key;
+      }
+    }
+  } else if (key === '.') {
+    if (!entry) tokens.push('0.');
+    else if (!/[.E]/.test(last)) tokens[tokens.length - 1] += '.';
+  } else if (key === 'EXP') {
+    if (entry && !last.includes('E')) tokens[tokens.length - 1] += 'E';
+    else throw new SyntaxError('EXP requires a mantissa');
+  } else if ((key === '+' || key === '-') && entry && last.endsWith('E')) {
+    tokens[tokens.length - 1] += key;
+  } else if (key === 'Back') {
+    if (entry && last.length > 1) tokens[tokens.length - 1] = last.slice(0, -1);
+    else {
+      tokens.pop();
+      if (last === '(' && FUNCTIONS.has(tokens.at(-1))) tokens.pop();
+    }
+  } else if (key === 'sign') {
+    if (entry && /E[+-]?$/.test(last)) {
+      tokens[tokens.length - 1] = last.endsWith('-') ? last.slice(0, -1) : last.replace(/\+?$/, '-');
+    } else changeSign(tokens);
+  } else if (FUNCTIONS.has(key)) tokens.push(key, '(');
+  else if (key === 'Ans') tokens.push(saved.answer);
+  else if (key === 'MR') tokens.push(saved.memory);
+  else if (key === 'RND') {
+    const value = random();
+    if (!Number.isFinite(value) || value < 0 || value >= 1) throw new RangeError('Invalid random value');
+    tokens.push(value);
+  } else tokens.push(key);
+}
+
+function changeSign(tokens) {
+  let index = tokens.length - 1;
+  while (POSTFIX.has(tokens[index])) index--;
+  if (tokens[index] === ')') {
+    let depth = 1;
+    while (depth && --index >= 0) {
+      if (tokens[index] === ')') depth++;
+      if (tokens[index] === '(') depth--;
+    }
+    if (FUNCTIONS.has(tokens[index - 1])) index--;
+  }
+  const token = tokens[index];
+  if (index < 0 || INFIX.has(token) || token === '(' && index === tokens.length - 1) {
+    tokens.push('-');
+    return;
+  }
+  const previous = tokens[index - 2];
+  if (tokens[index - 1] === '-' && (index === 1 || previous === '(' || INFIX.has(previous))) {
+    tokens.splice(index - 1, 1);
+  } else {
+    const left = tokens[index - 1];
+    const implicit = typeof left === 'number' || PARTIAL.test(left) ||
+      left === ')' || left === 'pi' || left === 'e' || POSTFIX.has(left);
+    tokens.splice(index, 0, ...(implicit ? ['*', '-'] : ['-']));
+  }
+}
+
+function pressScientific(saved, key, random) {
+  if (key === 'AC') return resetScientific(saved);
+  if (key === 'deg' || key === 'rad') return key === saved.angle ? saved : { ...saved, angle: key };
+  if (saved.error) return saved;
+  try {
+    if (key === '=' || key === 'M+' || key === 'M-') {
+      const value = saved.tokens.length ? calculate(saved.tokens, saved.angle) : 0;
+      if (key === 'M+') return { ...saved, memory: finite(saved.memory + value) };
+      if (key === 'M-') return { ...saved, memory: finite(saved.memory - value) };
+      return { ...saved, answer: value, tokens: [value], display: scientificDisplay([value]), result: true };
+    }
+    const continuation = INFIX.has(key) || POSTFIX.has(key) || ['sign', 'Back', 'EXP'].includes(key);
+    const tokens = saved.result && !continuation ? [] : [...saved.tokens];
+    editScientific(tokens, key, saved, random);
+    let nesting = 0;
+    for (const token of tokens) {
+      if (token === ')') nesting--;
+      if (token === '(' && ++nesting > MAX_DEPTH) throw new RangeError('Grouping limit');
+    }
+    if (tokens.length > MAX_TOKENS) throw new RangeError('Expression limit');
+    return { ...saved, tokens, display: scientificDisplay(tokens), result: false };
+  } catch (error) {
+    if (!(error instanceof SyntaxError || error instanceof RangeError)) throw error;
+    return { ...saved, display: 'Error', error: true };
+  }
+}
+
+export function press(state, key, random = Math.random) {
+  if (key === 'plain' || key === 'scientific') {
+    if (state.mode === key) return state;
+    return { ...createPlain(), mode: key, scientific: resetScientific(state.scientific) };
+  }
+  if (state.mode === 'scientific') {
+    if (!SCI_KEYS.has(key)) return state;
+    const scientific = pressScientific(state.scientific, key, random);
+    return scientific === state.scientific ? state : { ...state, scientific, display: scientific.display };
+  }
+  const next = pressPlain(state, key);
+  return next === state ? state : { ...next, mode: 'plain', scientific: state.scientific };
 }
