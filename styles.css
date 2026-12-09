@@ -142,3 +142,43 @@ body {
     font-size: 1.5rem;
   }
 }
+
+.mode-picker,
+.angle-picker {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+}
+
+.mode-picker select {
+  margin-inline-start: 4px;
+  font: inherit;
+}
+
+.angle-picker {
+  border: 1px solid var(--key);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.angle-picker label + label {
+  margin-inline-start: 8px;
+}
+
+.keys[hidden] {
+  display: none;
+}
+
+.scientific-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.scientific-grid .key {
+  min-height: 40px;
+  font-size: 1rem;
+}
+
+.mode-picker select:focus-visible,
+.angle-picker input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
