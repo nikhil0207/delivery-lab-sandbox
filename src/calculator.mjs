@@ -167,6 +167,7 @@ export function getDisplay(state) {
 const MAX_TOKENS = 128;
 const MAX_DEPTH = 32;
 const NUMBER = /^\d+(?:\.\d*)?(?:E[+-]?\d+)?$/;
+const PARTIAL = /^\d+(?:\.\d*)?(?:E[+-]?\d*)?$/;
 const FUNCTIONS = new Map([
   ['sin', Math.sin], ['cos', Math.cos], ['tan', Math.tan],
   ['asin', Math.asin], ['acos', Math.acos], ['atan', Math.atan],
@@ -207,14 +208,31 @@ function binary(left, op, right) {
   }
 }
 
+function startsValue(token) {
+  return typeof token === 'number' || PARTIAL.test(token) || token === '(' ||
+    token === 'pi' || token === 'e' || FUNCTIONS.has(token);
+}
+
+function endsValue(token) {
+  return typeof token === 'number' || PARTIAL.test(token) || token === ')' ||
+    token === 'pi' || token === 'e' || POSTFIX.has(token);
+}
+
+function isTangentPole(value, angle) {
+  if (angle === 'deg') return Math.abs(value % 180) === 90;
+  // Compare in half-turns so roundoff in later periods does not hide a pole.
+  // Cap the tolerance so large inputs do not create a wide exclusion zone.
+  const halfTurns = Math.abs(value / Math.PI);
+  const pole = Math.floor(halfTurns) + 0.5;
+  return Math.abs(halfTurns - pole) <= Math.min(1e-12, Number.EPSILON * halfTurns) && pole % 1 === 0.5;
+}
+
 function calculate(tokens, angle) {
   let cursor = 0;
   const peek = () => tokens[cursor];
   const close = () => {
     if (tokens[cursor++] !== ')') throw new SyntaxError('Expected closing parenthesis');
   };
-  const startsValue = (token) => typeof token === 'number' || token === '(' ||
-    token === 'pi' || token === 'e' || FUNCTIONS.has(token);
 
   function expression(min, depth) {
     if (depth > MAX_DEPTH) throw new RangeError('Expression nesting limit');
@@ -229,10 +247,10 @@ function calculate(tokens, angle) {
       close();
       if (token !== '(') {
         if (['sin', 'cos', 'tan'].includes(token)) {
-          if (angle === 'deg') value = (value % 360) * (Math.PI / 180);
-          if (token === 'tan' && Math.abs(Math.cos(value)) <= Number.EPSILON) {
+          if (token === 'tan' && isTangentPole(value, angle)) {
             throw new RangeError('Undefined tangent');
           }
+          if (angle === 'deg') value = (value % 360) * (Math.PI / 180);
         }
         value = FUNCTIONS.get(token)(value);
         if (angle === 'deg' && ['asin', 'acos', 'atan'].includes(token)) value *= 180 / Math.PI;
@@ -276,16 +294,18 @@ export function createState() {
 }
 
 function scientificDisplay(tokens) {
-  return tokens.length ? tokens.map((token) => typeof token === 'number'
-    ? (Number.isFinite(Number(token.toPrecision(12))) ? formatNumber(token) : token.toString())
-    : LABELS.get(token) ?? token).join('') : '0';
+  return tokens.length ? tokens.map((token, index) => {
+    const separator = endsValue(tokens[index - 1]) && startsValue(token) ? LABELS.get('*') : '';
+    if (typeof token !== 'number') return separator + (LABELS.get(token) ?? token);
+    const label = Number.isFinite(Number(token.toPrecision(12))) ? formatNumber(token) : token.toString();
+    return separator + (tokens.length > 1 && token < 0 ? `(${label})` : label);
+  }).join('') : '0';
 }
 
 const SCI_KEYS = new Set([
   ...DIGITS, ...INFIX.keys(), ...POSTFIX, ...FUNCTIONS.keys(),
   '.', '(', ')', 'pi', 'e', 'Ans', 'RND', 'M+', 'M-', 'MR', 'AC', 'Back', 'sign', 'EXP', '=', 'deg', 'rad',
 ]);
-const PARTIAL = /^\d+(?:\.\d*)?(?:E[+-]?\d*)?$/;
 
 function editScientific(tokens, key, saved, random) {
   const last = tokens.at(-1);
@@ -318,8 +338,8 @@ function editScientific(tokens, key, saved, random) {
       if (last === '(' && FUNCTIONS.has(tokens.at(-1))) tokens.pop();
     }
   } else if (key === 'sign') {
-    if (entry && /E[+-]?$/.test(last)) {
-      tokens[tokens.length - 1] = last.endsWith('-') ? last.slice(0, -1) : last.replace(/\+?$/, '-');
+    if (entry && last.includes('E')) {
+      tokens[tokens.length - 1] = last.replace(/E([+-]?)/, (_, sign) => sign === '-' ? 'E' : 'E-');
     } else changeSign(tokens);
   } else if (FUNCTIONS.has(key)) tokens.push(key, '(');
   else if (key === 'Ans') tokens.push(saved.answer);
@@ -351,10 +371,7 @@ function changeSign(tokens) {
   if (tokens[index - 1] === '-' && (index === 1 || previous === '(' || INFIX.has(previous))) {
     tokens.splice(index - 1, 1);
   } else {
-    const left = tokens[index - 1];
-    const implicit = typeof left === 'number' || PARTIAL.test(left) ||
-      left === ')' || left === 'pi' || left === 'e' || POSTFIX.has(left);
-    tokens.splice(index, 0, ...(implicit ? ['*', '-'] : ['-']));
+    tokens.splice(index, 0, ...(endsValue(tokens[index - 1]) ? ['*', '-'] : ['-']));
   }
 }
 

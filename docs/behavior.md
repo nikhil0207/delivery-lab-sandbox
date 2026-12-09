@@ -117,9 +117,9 @@ FACT: The task identifies [Calculator.net Scientific Calculator](https://www.cal
 | Control | Expected behavior | Automated case |
 | --- | --- | --- |
 | 0–9, `.`, +, −, ×, ÷, = | Enter numbers and operations; a second decimal is ignored; equals evaluates and saves the answer. | digits, decimal and arithmetic |
-| `(`, `)` | Group a subexpression; unbalanced groups are errors. Adjacent values can imply multiplication. | grouping; implicit multiplication and precedence |
+| `(`, `)` | Group a subexpression; unbalanced groups are errors. Adjacent factors can imply multiplication; the pending display shows `×` between them. | grouping; implicit multiplication and precedence; typed factors work on either side of constants and groups; pending adjacent numeric factors show multiplication |
 | Deg, Rad | Set angle units for direct inputs and inverse outputs; initial unit is Deg. | sin and Deg; Rad and pi; sin inverse |
-| sin, cos, tan | Open a function call for the corresponding trig function; tangent at a pole errors. | sin and Deg; cos; tan |
+| sin, cos, tan | Open a function call for the corresponding trig function; tangent at a pole errors in either angle unit, allowing for floating-point roundoff in Rad. | sin and Deg; cos; tan; errors and limits preserve answer and memory; radian tangent rejects later poles without losing Ans or memory |
 | sin⁻¹, cos⁻¹, tan⁻¹ | Open a call for the corresponding inverse function. | sin inverse; cos inverse; tan inverse |
 | π, e | Insert the corresponding mathematical constant. | Rad and pi; natural log and e |
 | xʸ, x³, x² | Raise a base to the entered power, or apply a postfix cube or square. | power is right associative; cube; square |
@@ -127,7 +127,7 @@ FACT: The task identifies [Calculator.net Scientific Calculator](https://www.cal
 | ʸ√x, ∛, √ | Enter radicand then index for nth root; cube and square root open calls. | nth root; cube root; square root |
 | ln, log | Open natural and base-ten log calls, respectively. | natural log and e; common log |
 | 1/x, n!, % | Postfix reciprocal, integer factorial (0–170), and division by 100. | reciprocal; factorial; percent |
-| ± | Toggle the current operand's sign, or the exponent sign during EXP entry. | sign; changing the sign of an implicit factor does not turn it into subtraction |
+| ± | Toggle the current operand's sign, or the exponent sign during EXP entry, including after exponent digits have been typed. | sign; changing the sign of an implicit factor does not turn it into subtraction; sign toggles the exponent after digits have been entered |
 | EXP | After a typed mantissa, enter a signed base-ten exponent. | EXP |
 | Back, AC | Delete the last input unit or clear the expression and error; AC retains angle, answer and memory. | Back; AC; errors and limits preserve answer and memory |
 | Ans, RND | Insert the last successful equals result or a random value in [0, 1). | Ans; RND (injected source) |

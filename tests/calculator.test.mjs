@@ -201,3 +201,43 @@ test('Scientific: changing the sign of an implicit factor does not turn it into 
   assert.equal(getDisplay(scientific([...'2(3)', 'sign', '='])), '-6');
   assert.equal(getDisplay(scientific([...'2(3)', 'sign', 'sign', '='])), '6');
 });
+
+test('Scientific: typed factors work on either side of constants and groups', () => {
+  assert.equal(getDisplay(scientific(['2', 'pi', '='])), getDisplay(scientific(['pi', '2', '='])));
+  assert.ok(Math.abs(Number(getDisplay(scientific(['pi', '2', '=']))) - 2 * Math.PI) < 1e-10);
+  assert.equal(getDisplay(scientific('(3+4)2=')), '14');
+  assert.equal(getDisplay(scientific('2(3+4)=')), '14');
+});
+
+test('Scientific: pending adjacent numeric factors show multiplication', () => {
+  const saved = scientific('3=');
+  for (const keys of [['2', 'Ans'], ['Ans', '2']]) {
+    const pending = scientific(keys, saved);
+    assert.equal(getDisplay(pending), keys[0] === '2' ? '2×3' : '3×2');
+    assert.equal(getDisplay(press(pending, '=')), '6');
+  }
+  const negative = scientific(['2', 'Ans'], scientific('-3='));
+  assert.equal(getDisplay(negative), '2×(-3)');
+  assert.equal(getDisplay(press(negative, '=')), '-6');
+});
+
+test('Scientific: sign toggles the exponent after digits have been entered', () => {
+  const pending = scientific(['1', 'EXP', '2']);
+  const negative = press(pending, 'sign');
+  assert.equal(getDisplay(negative), '1E-2');
+  assert.equal(getDisplay(press(negative, '=')), '0.01');
+  const positive = press(negative, 'sign');
+  assert.equal(getDisplay(positive), '1E2');
+  assert.equal(getDisplay(press(positive, '=')), '100');
+});
+
+test('Scientific: radian tangent rejects later poles without losing Ans or memory', () => {
+  const saved = scientific(['rad', ...'7=', 'M+']);
+  for (const factor of ['5', '-5']) {
+    const error = scientific(['tan', ...factor, '*', 'pi', ...'/2)='], saved);
+    assert.equal(getDisplay(error), 'Error');
+    assert.equal(getDisplay(scientific(['AC', 'Ans', '=', '+', 'MR', '='], error)), '14');
+  }
+  const nearby = scientific(['tan', ...'5*', 'pi', ...'/2+0.000001)='], saved);
+  assert.ok(Number(getDisplay(nearby)) < -900000, getDisplay(nearby));
+});
