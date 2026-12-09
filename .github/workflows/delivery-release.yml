@@ -57,7 +57,7 @@ jobs:
           npm ci
       - name: Check
         run: |
-          npm run check
+          npm run check && node --test
       - name: Build
         run: if [ -f package.json ]; then npm run build --if-present; fi
       - name: Package
