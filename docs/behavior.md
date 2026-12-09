@@ -109,3 +109,26 @@ Each row starts from the cleared state. Keys are pressed in order and the final 
 - Long values must not widen the page: the display scrolls or shrinks within its box.
 - Every button is a native `button` element with a visible focus outline.
 - At 320 CSS pixels wide there is no horizontal scrolling; the keypad is a 4-column grid.
+
+## Scientific mode — draft for owner confirmation
+
+The specification above describes the existing Plain mode only. The following is a proposed inventory and behavior for Scientific mode, not an implementation or a verified transcription of the [Calculator.net reference](https://www.calculator.net/scientific-calculator.html). The reference is for controls and calculation behavior, not styling or runtime use. Owner: please compare the inventory and results with the reference, correct any differences, and confirm the intended behavior before implementation.
+
+| Proposed controls | Expected behavior and representative results |
+| --- | --- |
+| Plain / Scientific | Load and reload in Plain, with display `0` and no restored calculations. A mode change resets the display and discards in-progress input. Preserve the Scientific angle setting, answer and memory only while the page remains open. Scientific controls do not accept input in Plain. |
+| `0`–`9`, `.`, `+`, `−`, `×`, `÷`, `=` | Enter decimal numbers and arithmetic expressions. Equals evaluates the expression. Multiplication and division precede addition and subtraction, with left-to-right evaluation at each of those levels. `2 + 3 × 4 = 14` in Scientific and `20` in Plain. |
+| `(`, `)` | Group expressions explicitly: `2 × (3 + 4) = 14`. Unclosed or unmatched groups are errors. |
+| Deg / Rad; `sin`, `cos`, `tan` | Default to degrees. The selected unit applies at evaluation: `sin(30°) = 0.5`, `cos(60°) = 0.5`, `tan(45°) = 1`, and in radians `sin(π/2) = 1` within floating-point tolerance. |
+| `sin⁻¹`, `cos⁻¹`, `tan⁻¹` | Return angles in the selected unit. In degrees: `sin⁻¹(0.5) = 30`, `cos⁻¹(0.5) = 60`, and `tan⁻¹(1) = 45`. In radians: `tan⁻¹(1) = π/4`. |
+| `xʸ`, `x³`, `x²`, `eˣ`, `10ˣ` | Raise to an entered power, cube, square, or raise the named base to the operand: `2³ = 8`, `3² = 9`, `e¹ = e`, `10² = 100`. Chained powers group right to left: `2^(3^2) = 512`. |
+| `ʸ√x`, `³√x`, `√x` | Compute an entered-degree root, cube root, or square root: fourth root of `81` is `3`, cube root of `−8` is `−2`, and square root of `9` is `3`. Non-real results are errors. |
+| `ln`, `log`, `π`, `e` | Natural and base-10 logarithms and mathematical constants: `ln(e) = 1`, `log(100) = 2`; `π` and `e` insert their numeric constants. |
+| `1/x`, `n!` | Reciprocal and nonnegative-integer factorial: `1/4 = 0.25`, `0! = 1`, and `5! = 120`. Zero has no reciprocal. |
+| `%`, `±` | Percent divides its operand by 100: `25% = 0.25`. Sign change negates the current operand or result; pressing it twice restores the original sign. **Owner to confirm:** whether addition/subtraction use a percentage of the left operand instead. |
+| `EXP` | Enter a base-10 exponent on a numeric literal: `1.2 EXP − 3 = 0.0012`. This is distinct from the constant `e`. |
+| `Back`, `AC` | Back removes the most recent input step. All clear discards the current input or error and shows `0`; it does not change the angle setting, answer, or memory. |
+| `Ans`, `RND` | Insert the last successful equals result (initially `0`) or a random sample in `[0, 1)`. Tests should supply a deterministic source. |
+| `M+`, `M−`, `MR` | Add or subtract the current calculation value to or from memory, initially `0`; recall inserts the current memory value. For example, storing `5` with `M+` and removing `2` with `M−` leaves `3` for `MR`. **Owner to confirm:** whether the reference has additional memory controls or special recall behavior. |
+
+Malformed input, exceeded input limits, domain errors, and non-finite results should show a recoverable error. Confirm the key labels and inventory, percent semantics, memory semantics, and mode transition rules before implementation. Narrow and wide viewport behavior and keyboard/pointer focus remain owner checks.
