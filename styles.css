@@ -142,3 +142,33 @@ body {
     font-size: 1.5rem;
   }
 }
+
+.settings {
+  min-inline-size: 0;
+  margin: 0 0 12px;
+  padding: 4px 8px 8px;
+  border: 1px solid var(--key-op);
+  border-radius: 8px;
+}
+
+.settings label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-inline-end: 8px;
+  cursor: pointer;
+}
+
+.settings input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.scientific-keys {
+  margin-bottom: 12px;
+}
+
+.scientific-keys .key {
+  min-height: 40px;
+  font-size: 1rem;
+}

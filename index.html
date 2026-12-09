@@ -10,8 +10,54 @@
 <body>
   <main class="calculator" aria-labelledby="calc-title">
     <h1 id="calc-title">Calculator</h1>
+    <fieldset class="settings">
+      <legend>Calculator mode</legend>
+      <label><input type="radio" name="mode" value="Plain" checked> Plain</label>
+      <label><input type="radio" name="mode" value="Scientific"> Scientific</label>
+    </fieldset>
     <label class="display-label" for="display">Display</label>
     <output id="display" class="display" role="status" aria-live="polite" aria-atomic="true">0</output>
+    <section id="scientific-controls" aria-label="Scientific controls" hidden inert>
+      <fieldset class="settings">
+        <legend>Angle unit</legend>
+        <label><input type="radio" name="angle" value="Deg" checked> Deg</label>
+        <label><input type="radio" name="angle" value="Rad"> Rad</label>
+      </fieldset>
+      <div class="keys scientific-keys">
+        <button type="button" class="key" data-key="sin" aria-label="Sine">sin</button>
+        <button type="button" class="key" data-key="cos" aria-label="Cosine">cos</button>
+        <button type="button" class="key" data-key="tan" aria-label="Tangent">tan</button>
+        <button type="button" class="key" data-key="pi" aria-label="Pi">π</button>
+        <button type="button" class="key" data-key="asin" aria-label="Inverse sine">sin⁻¹</button>
+        <button type="button" class="key" data-key="acos" aria-label="Inverse cosine">cos⁻¹</button>
+        <button type="button" class="key" data-key="atan" aria-label="Inverse tangent">tan⁻¹</button>
+        <button type="button" class="key" data-key="e" aria-label="Euler’s number">e</button>
+        <button type="button" class="key" data-key="^" aria-label="Power">xʸ</button>
+        <button type="button" class="key" data-key="cube" aria-label="Cube">x³</button>
+        <button type="button" class="key" data-key="square" aria-label="Square">x²</button>
+        <button type="button" class="key" data-key="exp" aria-label="Exponential">eˣ</button>
+        <button type="button" class="key" data-key="root" aria-label="Nth root">ʸ√x</button>
+        <button type="button" class="key" data-key="cbrt" aria-label="Cube root">³√x</button>
+        <button type="button" class="key" data-key="sqrt" aria-label="Square root">√x</button>
+        <button type="button" class="key" data-key="pow10" aria-label="Ten to a power">10ˣ</button>
+        <button type="button" class="key" data-key="ln" aria-label="Natural logarithm">ln</button>
+        <button type="button" class="key" data-key="log" aria-label="Base-ten logarithm">log</button>
+        <button type="button" class="key" data-key="recip" aria-label="Reciprocal">1/x</button>
+        <button type="button" class="key" data-key="!" aria-label="Factorial">n!</button>
+        <button type="button" class="key" data-key="(" aria-label="Open parenthesis">(</button>
+        <button type="button" class="key" data-key=")" aria-label="Close parenthesis">)</button>
+        <button type="button" class="key" data-key="EXP" aria-label="Enter base-ten exponent">EXP</button>
+        <button type="button" class="key" data-key="%" aria-label="Percent">%</button>
+        <button type="button" class="key" data-key="neg" aria-label="Change sign">±</button>
+        <button type="button" class="key" data-key="Ans" aria-label="Last answer">Ans</button>
+        <button type="button" class="key" data-key="RND" aria-label="Random number">RND</button>
+        <button type="button" class="key" data-key="Back" aria-label="Delete last input step">Back</button>
+        <button type="button" class="key" data-key="M+" aria-label="Add to memory">M+</button>
+        <button type="button" class="key" data-key="M-" aria-label="Subtract from memory">M−</button>
+        <button type="button" class="key" data-key="MR" aria-label="Recall memory">MR</button>
+        <button type="button" class="key" data-key="AC" aria-label="All clear">AC</button>
+      </div>
+    </section>
     <div class="keys">
       <button type="button" class="key key-clear span-2" data-key="C" aria-label="Clear">C</button>
       <button type="button" class="key key-op" data-key="/" aria-label="Divide">&divide;</button>

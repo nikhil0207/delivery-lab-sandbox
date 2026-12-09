@@ -3,8 +3,17 @@ import { createState, press, keyFromEvent, getDisplay } from './calculator.mjs';
 let state = createState();
 
 const displayEl = document.getElementById('display');
+const scientificControls = document.getElementById('scientific-controls');
+const modeInputs = document.querySelectorAll('input[name=mode]');
+const angleInputs = document.querySelectorAll('input[name=angle]');
 
 function render() {
+  const scientific = state.mode === 'Scientific';
+  if (!scientific && scientificControls.contains(document.activeElement)) modeInputs[0].focus();
+  scientificControls.hidden = !scientific;
+  scientificControls.inert = !scientific;
+  for (const input of modeInputs) input.checked = input.value === (scientific ? 'Scientific' : 'Plain');
+  for (const input of angleInputs) input.checked = input.value === (state.angle ?? state.scientific?.angle ?? 'Deg');
   displayEl.textContent = getDisplay(state);
 }
 
@@ -15,22 +24,31 @@ function send(key) {
 }
 
 document.querySelectorAll('button[data-key]').forEach((button) => {
-  button.addEventListener('click', () => send(button.dataset.key));
+  button.addEventListener('click', () => {
+    if (button.hidden || (scientificControls.hidden && scientificControls.contains(button))) return;
+    send(button.dataset.key);
+  });
 });
+
+for (const input of modeInputs) {
+  input.addEventListener('change', () => { if (input.checked) send(input.value); });
+}
+for (const input of angleInputs) {
+  input.addEventListener('change', () => { if (input.checked && !scientificControls.hidden) send(input.value); });
+}
 
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
 
-  // Enter or Space on a focused calculator button must keep native button
-  // behavior: the browser fires a click, which sends that button's data-key.
+  // Preserve native keyboard activation for focused buttons and radios.
   const target = event.target;
-  const focusedButton =
-    target && typeof target.closest === 'function' ? target.closest('button[data-key]') : null;
-  if (focusedButton && (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar')) {
+  const focusedControl =
+    target && typeof target.closest === 'function' ? target.closest('button[data-key], input[type=radio]') : null;
+  if (focusedControl && (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar')) {
     return;
   }
 
-  const key = keyFromEvent(event);
+  const key = keyFromEvent(event, state);
   if (!key) return;
   event.preventDefault();
   send(key);
